@@ -1,0 +1,153 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local player = Players.LocalPlayer
+
+-- GUI
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+
+-- القائمة (يمين - أحمر وأسود) أكبر
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 180, 0, 280) -- تكبير العرض والارتفاع
+frame.Position = UDim2.new(1, -190, 0, 90) -- تعديل الموضع
+frame.BackgroundColor3 = Color3.fromRGB(15,15,15)
+frame.BorderColor3 = Color3.fromRGB(170,0,0)
+frame.BorderSizePixel = 2
+frame.Active = true
+frame.Draggable = true
+frame.Visible = true
+
+-- زر فتح / إغلاق القائمة
+local toggleMenu = Instance.new("TextButton", gui)
+toggleMenu.Size = UDim2.new(0, 50, 0, 30)
+toggleMenu.Position = UDim2.new(1, -55, 0, 40)
+toggleMenu.Text = "إغلاق"
+toggleMenu.TextScaled = true
+toggleMenu.BackgroundColor3 = Color3.fromRGB(0,0,0)
+toggleMenu.TextColor3 = Color3.fromRGB(255,0,0)
+
+-- Scroll أكبر لتناسب القائمة الجديدة
+local scroll = Instance.new("ScrollingFrame", frame)
+scroll.Size = UDim2.new(1, -6, 1, -36)
+scroll.Position = UDim2.new(0, 3, 0, 3)
+scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+scroll.ScrollBarThickness = 3
+scroll.BackgroundTransparency = 1
+
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 4)
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+	scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+end)
+
+-- Variables
+local fixedPlayers = {}
+local pullEnabled = false
+
+-- زر السحب (يسار أسفل داخل القائمة)
+local pullButton = Instance.new("TextButton", frame)
+pullButton.Size = UDim2.new(0, 55, 0, 24)
+pullButton.Position = UDim2.new(0, 4, 1, -28)
+pullButton.Text = "سحب"
+pullButton.TextScaled = true
+pullButton.BackgroundColor3 = Color3.fromRGB(120,0,0)
+pullButton.TextColor3 = Color3.fromRGB(255,255,255)
+
+-- Tween function
+local function tweenProperty(inst, prop, goal, time)
+	local tween = TweenService:Create(inst, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {[prop] = goal})
+	tween:Play()
+end
+
+-- فتح / إغلاق القائمة + التحكم بزر السحب
+toggleMenu.MouseButton1Click:Connect(function()
+	frame.Visible = not frame.Visible
+	tweenProperty(pullButton, "BackgroundTransparency", frame.Visible and 0 or 1, 0.3)
+	pullButton.Visible = frame.Visible
+
+	toggleMenu.Text = frame.Visible and "إغلاق" or "فتح"
+end)
+
+-- زر السحب
+pullButton.MouseButton1Click:Connect(function()
+	pullEnabled = not pullEnabled
+	pullButton.Text = pullEnabled and "إيقاف" or "سحب"
+	pullButton.BackgroundColor3 = pullEnabled and Color3.fromRGB(0,150,0) or Color3.fromRGB(120,0,0)
+end)
+
+-- Functions
+local function fix(plr)
+	if fixedPlayers[plr] then return end
+	local char = plr.Character
+	if not char then return end
+
+	local hrp = char:FindFirstChild("HumanoidRootPart")  
+	local hum = char:FindFirstChild("Humanoid")  
+	if hrp and hum then  
+		hum.WalkSpeed = 0  
+		hum.JumpPower = 0  
+		fixedPlayers[plr] = hrp  
+	end
+end
+
+local function unfix(plr)
+	local hrp = fixedPlayers[plr]
+	if hrp and hrp.Parent then
+		local hum = hrp.Parent:FindFirstChild("Humanoid")
+		if hum then
+			hum.WalkSpeed = 16
+			hum.JumpPower = 50
+		end
+	end
+	fixedPlayers[plr] = nil
+end
+
+-- أسماء اللاعبين (DisplayName الذي يراه الجميع)
+local function addPlayer(plr)
+	if plr == player then return end
+
+	local btn = Instance.new("TextButton", scroll)  
+	btn.Size = UDim2.new(1,0,0,22)  
+	btn.Text = plr.DisplayName -- الآن الاسم الذي يراه الآخرون
+	btn.TextScaled = true  
+	btn.BackgroundColor3 = Color3.fromRGB(25,25,25)  
+	btn.BorderColor3 = Color3.fromRGB(140,0,0)  
+	btn.TextColor3 = Color3.fromRGB(255,255,255)  
+
+	btn.MouseButton1Click:Connect(function()  
+		if fixedPlayers[plr] then  
+			unfix(plr)  
+			btn.TextColor3 = Color3.fromRGB(255,255,255)  
+		else  
+			fix(plr)  
+			btn.TextColor3 = Color3.fromRGB(255,0,0)  
+		end  
+	end)
+end
+
+for _,p in pairs(Players:GetPlayers()) do
+	addPlayer(p)
+end
+Players.PlayerAdded:Connect(addPlayer)
+
+-- منطق السحب مع مسافة ثابتة
+RunService.RenderStepped:Connect(function()
+	if not pullEnabled then return end
+
+	local myChar = player.Character  
+	if not myChar then return end  
+	local myHRP = myChar:FindFirstChild("HumanoidRootPart")  
+	if not myHRP then return end  
+
+	local distanceBetween = 4 -- متر ثابت بين اللاعبين
+	local index = 0
+	for plr, targetHRP in pairs(fixedPlayers) do  
+		if not targetHRP or not targetHRP.Parent then  
+			fixedPlayers[plr] = nil  
+		else  
+			index += 1  
+			targetHRP.CFrame = myHRP.CFrame * CFrame.new(0, 0, -distanceBetween * index)
+		end  
+	end
+end)
